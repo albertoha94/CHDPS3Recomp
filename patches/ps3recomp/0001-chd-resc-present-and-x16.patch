@@ -749,10 +749,10 @@ index ab241cfa..6180784c 100644
  #endif
  
 diff --git a/libs/network/cellRudp.c b/libs/network/cellRudp.c
-index e58c4a8c..28e86590 100644
+index e58c4a8c..862276a8 100644
 --- a/libs/network/cellRudp.c
 +++ b/libs/network/cellRudp.c
-@@ -141,3 +141,775 @@ s32 cellRudpPoll(CellRudpCtxId ctxId, s32 events, s32* revents, u32 timeoutMs)
+@@ -141,3 +141,799 @@ s32 cellRudpPoll(CellRudpCtxId ctxId, s32 events, s32* revents, u32 timeoutMs)
      if (revents) vm_write32((u32)(uintptr_t)revents, (u32)0);
      return CELL_OK;
  }
@@ -783,6 +783,7 @@ index e58c4a8c..28e86590 100644
 +
 +#include "../../runtime/ppu/ppu_context.h"
 +#include "../../runtime/memory/vm_watch_hooks.h"
++#include "np_psnr.h"
 +#include "ps3emu/guest_call.h"
 +#include "ps3emu/nid.h"
 +#include <stdlib.h>
@@ -947,6 +948,10 @@ index e58c4a8c..28e86590 100644
 +    c->state = RU_ST_CLOSED;
 +    c->err = err;
 +    c->pending |= err ? (1u << RU_EV_ERROR) : (1u << RU_EV_CLOSED);
++    if (err)   /* not a trace: "joined the room, then nothing" reports need it */
++        printf("[cellRudp] connection %d with %u.%u.%u.%u:%u lost: %s\n", (int)(c - s_rc), c->peer_ip[0],
++               c->peer_ip[1], c->peer_ip[2], c->peer_ip[3], c->peer_port,
++               err == (int32_t)RU_ERR_CONN_TIMEOUT ? "it never answered" : "it stopped answering");
 +    RT("ctx %d closed (err 0x%08X)", (int)(c - s_rc), (unsigned)err);
 +}
 +
@@ -955,7 +960,7 @@ index e58c4a8c..28e86590 100644
 +    if (c->state == RU_ST_ESTABLISHED) return;
 +    c->state = RU_ST_ESTABLISHED;
 +    c->pending |= (1u << RU_EV_ESTABLISHED) | (1u << RU_EV_WRITABLE);
-+    RT("ctx %d established with %u.%u.%u.%u:%u vport %u", (int)(c - s_rc),
++    printf("[cellRudp] connection %d with %u.%u.%u.%u:%u open (vport %u)\n", (int)(c - s_rc),
 +       c->peer_ip[0], c->peer_ip[1], c->peer_ip[2], c->peer_ip[3], c->peer_port, c->peer_vport);
 +}
 +
@@ -1177,8 +1182,26 @@ index e58c4a8c..28e86590 100644
 +#define GS(n)  ((int32_t)(uint32_t)ctx->gpr[n])
 +#define RET(v) (ctx->gpr[3] = (uint64_t)(int64_t)(int32_t)(v))
 +
++/* A peer turned out to be somewhere else (np_psnr_on_readdress). */
++static void on_readdress(const uint8_t old_ip[4], uint16_t old_port, const uint8_t new_ip[4], uint16_t new_port)
++{
++    RLOCK();
++    for (int i = 1; i < RU_CTX_MAX; i++) {
++        rctx* c = &s_rc[i];
++        if (!c->in_use || c->state == RU_ST_IDLE || c->state == RU_ST_CLOSED) continue;
++        if (c->peer_port != old_port || memcmp(c->peer_ip, old_ip, 4)) continue;
++        memcpy(c->peer_ip, new_ip, 4);
++        c->peer_port = new_port;
++        c->syn_sent = 0;   /* knock there at once */
++        printf("[cellRudp] connection %d moved to %u.%u.%u.%u:%u\n", i, new_ip[0], new_ip[1], new_ip[2],
++               new_ip[3], new_port);
++    }
++    RUNLOCK();
++}
++
 +static void h_Init(ppu_context* ctx)
 +{
++    np_psnr_on_readdress(on_readdress);
 +    RT("Init(allocator=0x%08X)", GR(3));
 +    if (s_ru_init) { RET(RU_ERR_ALREADY_INITIALIZED); return; }
 +    RLOCK();
@@ -1314,6 +1337,7 @@ index e58c4a8c..28e86590 100644
 +    if (c) {
 +        memcpy(c->peer_ip, p + 4, 4);
 +        c->peer_port = get16(p + 2);
++        np_psnr_current_addr(c->peer_ip, &c->peer_port);   /* the title may have an old one */
 +        c->peer_vport = (tolen >= 10) ? get16(p + 8) : 0;
 +        if (!c->peer_vport) c->peer_vport = c->vport;
 +        c->state = RU_ST_SYN_SENT;
@@ -1529,7 +1553,7 @@ index e58c4a8c..28e86590 100644
 +    printf("[cellRudp] online: %u functions registered\n", (unsigned)(sizeof(tab) / sizeof(tab[0])));
 +}
 diff --git a/libs/network/np_psnr.c b/libs/network/np_psnr.c
-index 8adba0ba..9321d6c6 100644
+index 8adba0ba..dac4125c 100644
 --- a/libs/network/np_psnr.c
 +++ b/libs/network/np_psnr.c
 @@ -2,6 +2,7 @@
@@ -1688,7 +1712,44 @@ index 8adba0ba..9321d6c6 100644
              s_pending[slot].req = req;
              s_pending[slot].fn = fn;
              s_pending[slot].user = user;
-@@ -249,6 +322,21 @@ void np_psnr_set_stream_sink(np_psnr_stream_sink_fn fn)
+@@ -188,6 +261,9 @@ void np_psnr_on_tick(void (*fn)(void))
+ 
+ #define PUNCHES      5      /* per peer */
+ #define PUNCH_MS     200
++#define PUNCH_SLOW_MS 1000  /* after those, until the peer is heard... */
++#define PUNCH_GIVE_UP 60000 /* ...or this long has gone by */
++#define QUIET_AFTER  8000   /* punched, nothing heard: say so in the log */
+ #define PROBE_MS     500    /* until psnr answers */
+ #define REPROBE_MS   20000  /* after: routers forget idle UDP mappings */
+ #define RELAY_AFTER  3000   /* punched, nothing heard directly: use the relay */
+@@ -208,6 +284,9 @@ static struct peer {
+     int      punches_left;
+     uint64_t next_punch, punched_at, heard_at;
+     int      relay_stream, relay_udp;
++    int      said_quiet;
++    uint8_t  old_ip[4];      /* where it was first said to be, once it moved */
++    uint16_t old_port;
+ } s_peers[MAX_PEERS];
+ 
+ static uint64_t nat_now_ms(void)
+@@ -229,6 +308,16 @@ static struct peer* peer_by_user(uint32_t user)
+     return NULL;
+ }
+ 
++/* A packet from p arrived. The first one is worth a line: "established" from
++ * signaling only means the address is known, this means the path works. */
++static void peer_heard(struct peer* p)
++{
++    if (!p->heard_at)
++        printf("[p2p] first packet from player %u at %u.%u.%u.%u:%u: the connection works\n", p->user,
++               p->ip[0], p->ip[1], p->ip[2], p->ip[3], p->port);
++    p->heard_at = nat_now_ms();
++}
++
+ static struct peer* peer_at(const uint8_t ip[4], uint16_t port)
+ {
+     for (int i = 0; i < MAX_PEERS; i++)
+@@ -249,6 +338,42 @@ void np_psnr_set_stream_sink(np_psnr_stream_sink_fn fn)
      s_stream_sink = fn;
  }
  
@@ -1696,6 +1757,27 @@ index 8adba0ba..9321d6c6 100644
 +void np_psnr_on_peer_moved(void (*fn)(uint32_t user, const uint8_t ip[4], uint16_t port))
 +{
 +    s_moved_fn = fn;
++}
++
++static void (*s_readdress_fn)(const uint8_t*, uint16_t, const uint8_t*, uint16_t);
++void np_psnr_on_readdress(void (*fn)(const uint8_t old_ip[4], uint16_t old_port,
++                                     const uint8_t new_ip[4], uint16_t new_port))
++{
++    s_readdress_fn = fn;
++}
++
++void np_psnr_current_addr(uint8_t ip[4], uint16_t* port)
++{
++    LOCK();
++    if (!peer_at(ip, *port))
++        for (int i = 0; i < MAX_PEERS; i++) {
++            const struct peer* p = &s_peers[i];
++            if (!p->user || !p->old_port || p->old_port != *port || memcmp(p->old_ip, ip, 4)) continue;
++            memcpy(ip, p->ip, 4);
++            *port = p->port;
++            break;
++        }
++    UNLOCK();
 +}
 +
 +/* A punch: "PSNR" 02 | user u32. The same on both servers -- peers send it
@@ -1710,7 +1792,7 @@ index 8adba0ba..9321d6c6 100644
  int np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t* from_port)
  {
      uint8_t ip[4];
-@@ -256,8 +344,16 @@ int np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t* f
+@@ -256,12 +381,20 @@ int np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t* f
      uint32_t from;
      const uint8_t* payload;
      size_t plen;
@@ -1728,7 +1810,12 @@ index 8adba0ba..9321d6c6 100644
      if (!psnr_is_control(buf, *len)) {
          LOCK();
          struct peer* p = peer_at(from_ip, *from_port);
-@@ -286,11 +382,29 @@ int np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t* f
+-        if (p) p->heard_at = nat_now_ms();   /* the direct path works */
++        if (p) peer_heard(p);   /* the direct path works */
+         UNLOCK();
+         return 0;
+     }
+@@ -286,11 +419,39 @@ int np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t* f
              s_next_probe = nat_now_ms() + REPROBE_MS;
              printf("[psnr] P2P socket seen at %u.%u.%u.%u:%u\n", ip[0], ip[1], ip[2], ip[3], port);
          }
@@ -1740,26 +1827,37 @@ index 8adba0ba..9321d6c6 100644
 +         * they use. When a known peer punches from somewhere else, that
 +         * somewhere is its address from now on. */
 +        int moved = 0;
++        uint8_t old_ip[4];
++        uint16_t old_port = 0;
 +        if (from == s_user_id) return 1;   /* our own, sent to a wrong address that was us */
          LOCK();
          struct peer* p = peer_at(from_ip, *from_port);
+-        if (p) p->heard_at = nat_now_ms();
 +        if (!p && from != s_user_id && (p = peer_by_user(from)) != NULL) {
 +            printf("[psnr] peer %u answers from %u.%u.%u.%u:%u, not %u.%u.%u.%u:%u\n", from,
 +                   from_ip[0], from_ip[1], from_ip[2], from_ip[3], *from_port,
 +                   p->ip[0], p->ip[1], p->ip[2], p->ip[3], p->port);
++            memcpy(old_ip, p->ip, 4);
++            old_port = p->port;
++            memcpy(p->old_ip, old_ip, 4);
++            p->old_port = old_port;
 +            memcpy(p->ip, from_ip, 4);
 +            p->port = *from_port;
 +            p->punches_left = PUNCHES;   /* and answer it there */
 +            p->next_punch = 0;
 +            moved = 1;
 +        }
-         if (p) p->heard_at = nat_now_ms();
++        if (p) peer_heard(p);
          UNLOCK();
 +        if (moved && s_moved_fn) s_moved_fn(from, from_ip, *from_port);
++        /* Connections the title already opened go on at the new address: they
++         * used to keep the old one, and the player joined the team but none of
++         * its data ever came. */
++        if (moved && s_readdress_fn) s_readdress_fn(old_ip, old_port, from_ip, *from_port);
      }
      return 1;
  }
-@@ -354,6 +468,13 @@ int64_t np_psnr_stream_connect(const uint8_t ip[4], uint16_t port)
+@@ -354,6 +515,13 @@ int64_t np_psnr_stream_connect(const uint8_t ip[4], uint16_t port)
  /* Pushes np_psnr handles itself: ROUTE and STREAM_OFFER. 1 if it took it. */
  static int nat_push(const psnr_msg* m)
  {
@@ -1773,7 +1871,7 @@ index 8adba0ba..9321d6c6 100644
      if (m->type == PSNR_ROUTE && m->len >= 13) {
          uint32_t user = psnr_get32(m->data + 8);
          int relay = (m->data[12] & PSNR_ROUTE_STREAM_RELAY) != 0;
-@@ -389,14 +510,22 @@ static int nat_push(const psnr_msg* m)
+@@ -389,14 +557,22 @@ static int nat_push(const psnr_msg* m)
   * to the relay. */
  static void nat_tick(void)
  {
@@ -1801,7 +1899,7 @@ index 8adba0ba..9321d6c6 100644
          s_next_probe = now + (s_probed ? REPROBE_MS : PROBE_MS);
      }
      LOCK();
-@@ -404,14 +533,16 @@ static void nat_tick(void)
+@@ -404,14 +580,27 @@ static void nat_tick(void)
          struct peer* p = &s_peers[i];
          if (!p->user) continue;
          if (p->punches_left && now >= p->next_punch) {
@@ -1813,6 +1911,17 @@ index 8adba0ba..9321d6c6 100644
              if (!p->punched_at) p->punched_at = now;
              p->punches_left--;
              p->next_punch = now + PUNCH_MS;
++        } else if (!p->punches_left && !p->heard_at && p->punched_at &&
++                   now - p->punched_at < PUNCH_GIVE_UP && now >= p->next_punch + PUNCH_SLOW_MS - PUNCH_MS) {
++            /* Its game may open the port later than ours: keep knocking. */
++            p->punches_left = 1;
++            p->next_punch = 0;
++        }
++        if (!p->said_quiet && !p->heard_at && p->punched_at && now - p->punched_at > QUIET_AFTER) {
++            p->said_quiet = 1;
++            printf("[p2p] nothing from player %u at %u.%u.%u.%u:%u after %u s: a firewall on either PC "
++                   "or the router may be blocking UDP %u\n", p->user, p->ip[0], p->ip[1], p->ip[2], p->ip[3],
++                   p->port, QUIET_AFTER / 1000, np_psnr_p2p_port());
          }
          if (!p->relay_udp && !p->heard_at && p->punched_at && now - p->punched_at > RELAY_AFTER &&
 -            psnr_relay_available(s_client)) {
@@ -1820,7 +1929,7 @@ index 8adba0ba..9321d6c6 100644
              p->relay_udp = 1;
              printf("[psnr] nothing direct from %u.%u.%u.%u:%u; its datagrams go through the relay\n",
                     p->ip[0], p->ip[1], p->ip[2], p->ip[3], p->port);
-@@ -425,19 +556,20 @@ void np_psnr_pump(void)
+@@ -425,19 +614,20 @@ void np_psnr_pump(void)
      psnr_msg m;
      if (s_tick_fn) s_tick_fn();
      nat_tick();
@@ -1847,7 +1956,7 @@ index 8adba0ba..9321d6c6 100644
              memset(&dead, 0, sizeof(dead));
              for (int i = 0; i < PENDING_MAX; i++)
 diff --git a/libs/network/np_psnr.h b/libs/network/np_psnr.h
-index 4ff7831f..1152729d 100644
+index 4ff7831f..ee5c6534 100644
 --- a/libs/network/np_psnr.h
 +++ b/libs/network/np_psnr.h
 @@ -24,9 +24,16 @@
@@ -1882,13 +1991,19 @@ index 4ff7831f..1152729d 100644
  /* Send a request; fn(user, reply) runs from np_psnr_pump(). A reply of
   * type 0 means the connection dropped before it came. 0 if not sent. */
  typedef void (*np_psnr_reply_fn)(void* user, const psnr_msg* reply);
-@@ -88,6 +102,11 @@ int  np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t*
+@@ -88,6 +102,17 @@ int  np_psnr_p2p_filter(void* buf, uint32_t* len, uint8_t from_ip[4], uint16_t*
   * it a few times. Our own entry is skipped. */
  void np_psnr_punch(uint32_t user, const uint8_t ip[4], uint16_t port);
  
 +/* A peer's punches came from an address other than the one the server gave
 + * (RPCN's guess for players on one LAN is the default port): fn learns the
 + * real one. Matching2 updates the member, so signaling reports it. */
++/* The same news for whoever keeps open connections (cellRudp), with the address
++ * they were opened to. */
++void np_psnr_on_readdress(void (*fn)(const uint8_t old_ip[4], uint16_t old_port,
++                                     const uint8_t new_ip[4], uint16_t new_port));
++/* ip:port was a peer's address and is not any more: replace it with the current one. */
++void np_psnr_current_addr(uint8_t ip[4], uint16_t* port);
 +void np_psnr_on_peer_moved(void (*fn)(uint32_t user, const uint8_t ip[4], uint16_t port));
 +
  /* The relay (psnr docs/api.md, "Relay"), when psnr runs with -relay.

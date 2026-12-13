@@ -173,6 +173,7 @@ extern "C" int  rsx_null_backend_pump_messages(void);
 static unsigned g_window_width = 1280, g_window_height = 720;
 extern "C" void port_settings_early(unsigned* w, unsigned* h);
 extern "C" void port_save_early(void);             /* src/port_save.c */
+extern "C" void port_crash_early(void);            /* src/port_crash.c */
 
 /* ---------------------------------------------------------------------------
  * Frame clock
@@ -512,7 +513,12 @@ static void port_windowless_setup(int* argc, char*** argv)
         char log[MAX_PATH + 32];
         snprintf(log, sizeof log, "%s/out", dir);
         CreateDirectoryA(log, NULL);
+        /* Keep the last run's log: a player who opens the game again after a
+         * crash, before reporting it, would otherwise send only the new one. */
+        char prev[MAX_PATH + 32];
         snprintf(log, sizeof log, "%s/out/run.log", dir);
+        snprintf(prev, sizeof prev, "%s/out/run-previous.log", dir);
+        MoveFileExA(log, prev, MOVEFILE_REPLACE_EXISTING);
         /* Truncate once, then both streams append: with "w" for stdout its
          * own file position wrote over what stderr had appended. */
         if (FILE* f = fopen(log, "w")) fclose(f);
@@ -546,6 +552,7 @@ int main(int argc, char** argv)
 #ifdef _WIN32
     port_windowless_setup(&argc, &argv);
 #endif
+    port_crash_early();
     port_settings_early(&g_window_width, &g_window_height);
     port_save_early();
     if (argc < 2) {

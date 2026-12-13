@@ -66,7 +66,7 @@ From a copy of this repository, run:
 install.bat <UP0101-NPUB30505_00-CASTHARMONYOFDES.pkg> [UP0101-NPUB30505_00-CVHDZDLCZUNLOCKZ.rap]
 ```
 
-Once it's done, open `build-mingw\CHDPS3Recomp.exe` to play. It needs no arguments and opens no console; its log goes to `out\run.log`.
+Once it's done, open `build-mingw\CHDPS3Recomp.exe` to play. It needs no arguments and opens no console; its log goes to `out\run.log`. The log of the run before is kept as `out\run-previous.log`, and a crash ends the log with a `[crash]` report. If the game crashed and you opened it again, send `run-previous.log`.
 
 ## Updates
 

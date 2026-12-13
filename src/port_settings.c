@@ -151,6 +151,20 @@ static LiveSettings read_live(void)
  * things a problem report needs. */
 typedef LONG (WINAPI *RtlGetVersion_fn)(OSVERSIONINFOW*);
 
+/* On Linux the game runs under Wine or Proton, where Wine's own HLSL compiler
+ * may stand in for Microsoft's: the log says so, since both change the picture.
+ * Wine marks its own DLLs with a signature after the DOS header. */
+static void log_wine(void)
+{
+    typedef const char* (*wine_version_fn)(void);
+    wine_version_fn wv = (wine_version_fn)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version");
+    if (!wv) return;
+    HMODULE m = GetModuleHandleW(L"d3dcompiler_47.dll");
+    const char* kind = "not loaded";
+    if (m) kind = memcmp((const char*)m + sizeof(IMAGE_DOS_HEADER), "Wine builtin DLL", 16) ? "native" : "Wine's";
+    fprintf(stderr, "[system] running under Wine %s; d3dcompiler_47: %s\n", wv(), kind);
+}
+
 static void log_header(int res_w, int res_h)
 {
     char ver[32] = "?";
@@ -188,6 +202,7 @@ static void log_header(int res_w, int res_h)
             res_w, res_h, s.fullscreen ? "fullscreen" : "windowed", s.stretch ? "stretched" : "kept",
             s.win_w, s.win_h, ini_int("Display", "VSync", 1) ? "on" : "off", s.volume,
             s.show_fps ? "on" : "off", s.esc_quits ? "on" : "off");
+    log_wine();
 }
 
 void port_settings_early(unsigned* out_w, unsigned* out_h)

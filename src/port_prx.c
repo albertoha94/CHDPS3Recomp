@@ -146,6 +146,8 @@ static void prx_unload_module(ppu_context* ctx)
     const u32 id = (u32)ctx->gpr[3];
     if (!module_by_id(id)) { ctx->gpr[3] = PRX_ERROR_UNKNOWN_MODULE; return; }
     s_loaded[id - PRX_ID_BASE] = 0;   /* a reload starts from a fresh image */
+    /* Crash reports about a stage's second run need the load/unload order. */
+    printf("[port_prx] unload %s\n", chd_prx_modules[id - PRX_ID_BASE].path);
     ctx->gpr[3] = CELL_OK;
 }
 
