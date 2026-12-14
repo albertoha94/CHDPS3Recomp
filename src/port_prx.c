@@ -179,6 +179,32 @@ static void libc_memcpy(ppu_context* ctx)
     if (n) memmove(vm_base + d, vm_base + s, n);
     ctx->gpr[3] = d;
 }
+/* The enemy, weapon and boss modules clear their objects with memset. While it
+ * was missing (faked as a no-op) an object allocated in reused heap kept what
+ * was there before: the second run of a stage read stale hit-slot flags and
+ * the game copied past the end of the object into the next one. */
+static void libc_memset(ppu_context* ctx)
+{
+    const u32 d = (u32)ctx->gpr[3], n = (u32)ctx->gpr[5];
+    if (n) memset(vm_base + d, (int)(u8)ctx->gpr[4], n);
+    ctx->gpr[3] = d;
+}
+static void libc_memcmp(ppu_context* ctx)
+{
+    const u32 n = (u32)ctx->gpr[5];
+    ctx->gpr[3] = n ? (u64)(s64)memcmp(vm_base + (u32)ctx->gpr[3], vm_base + (u32)ctx->gpr[4], n) : 0;
+}
+static void libc_memchr(ppu_context* ctx)
+{
+    const u32 d = (u32)ctx->gpr[3], n = (u32)ctx->gpr[5];
+    const u8* p = n ? (const u8*)memchr(vm_base + d, (int)(u8)ctx->gpr[4], n) : NULL;
+    ctx->gpr[3] = p ? d + (u32)(p - (vm_base + d)) : 0;
+}
+static void libc_abs(ppu_context* ctx)
+{
+    const s32 v = (s32)ctx->gpr[3];
+    ctx->gpr[3] = (u64)(s64)(v < 0 ? (s32)(0u - (u32)v) : v);
+}
 static void libc_strlen(ppu_context* ctx) { ctx->gpr[3] = strlen((const char*)(vm_base + (u32)ctx->gpr[3])); }
 static void libc_strcmp(ppu_context* ctx)
 {
@@ -229,6 +255,10 @@ void port_prx_register(void)
 
     ps3_hle_register_ctx(0x831D70A5u, "memcpy", libc_memcpy);
     ps3_hle_register_ctx(0x5B162B7Fu, "memmove", libc_memcpy);
+    ps3_hle_register_ctx(0x5909E3C4u, "memset", libc_memset);
+    ps3_hle_register_ctx(0xC3E14CBEu, "memcmp", libc_memcmp);
+    ps3_hle_register_ctx(0xCBAC7AD7u, "memchr", libc_memchr);
+    ps3_hle_register_ctx(0x24C9E021u, "abs", libc_abs);
     ps3_hle_register_ctx(0x2F45D39Cu, "strlen", libc_strlen);
     ps3_hle_register_ctx(0x3D85D6F8u, "strcmp", libc_strcmp);
     ps3_hle_register_ctx(0xD4912EE3u, "_FDscale", libc_fdscale);
