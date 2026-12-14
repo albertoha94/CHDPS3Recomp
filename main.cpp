@@ -174,6 +174,7 @@ static unsigned g_window_width = 1280, g_window_height = 720;
 extern "C" void port_settings_early(unsigned* w, unsigned* h);
 extern "C" void port_save_early(void);             /* src/port_save.c */
 extern "C" void port_crash_early(void);            /* src/port_crash.c */
+extern "C" void port_mods_init(void);              /* src/port_mods.c */
 
 /* ---------------------------------------------------------------------------
  * Frame clock
@@ -587,6 +588,7 @@ int main(int argc, char** argv)
 
     derive_vfs_root(argv[1]);
     printf("[boot] VFS root: %s\n", ppu_vfs_root);
+    port_mods_init();        /* mods/<name>/ over the game's files */
 
     ppu_recomp_register();   /* lifted function table -> address map */
     ps3_load_prx_modules();  /* this game's lifted system PRX, if it has any */

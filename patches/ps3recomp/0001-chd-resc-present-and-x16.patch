@@ -5499,6 +5499,26 @@ index 623f285b..6dc0c49e 100644
                return;
            } }
          spu_halt(ctx);
+diff --git a/runtime/syscalls/sys_fs.c b/runtime/syscalls/sys_fs.c
+index a5cdd430..e29a36ab 100644
+--- a/runtime/syscalls/sys_fs.c
++++ b/runtime/syscalls/sys_fs.c
+@@ -154,9 +154,15 @@ static void fs_normalize_sep(char* p) {
+  * COFF each one emits its own fallback. */
+ extern __attribute__((weak)) const char* cellGame_get_hdd_title_id(void);
+ 
++/* A port's own file in place of the game's (mods): given the host path, returns
++ * 1 with the path replaced. Here because every translator passes through. */
++int (*ps3_vfs_override)(char* path, size_t cap) = 0;
++
+ void ps3_vfs_ps3game_fallback(char* path, size_t cap)
+ {
+     struct stat st;
++    if (path && *path && ps3_vfs_override && ps3_vfs_override(path, cap))
++        return;
+     if (!path || !*path || stat(path, &st) == 0)
+         return;
+     /* An HDD game (a PSN title, CATEGORY "HG") boots from /dev_hdd0/game/<id>/,
 diff --git a/tools/lift_prx.py b/tools/lift_prx.py
 index 9fca6d5c..f6c76603 100644
 --- a/tools/lift_prx.py

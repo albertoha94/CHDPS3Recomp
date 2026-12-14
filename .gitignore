@@ -34,6 +34,8 @@ build-launcher/
 launcher.ini
 /CHDLauncher.exe
 config.ini
+/mods/*
+!/mods/README.txt
 dist/
 /dlc/
 rsxcap/

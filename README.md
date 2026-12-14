@@ -182,6 +182,18 @@ One player chooses **Online > Direct connection > Host a game**: the launcher ru
 
 If the router doesn't do UPnP, the host forwards TCP and UDP 36100 and UDP 3658 to their PC. Behind CGNAT, use a VPN such as Tailscale or ZeroTier and give friends the VPN address. Every player needs the same version and a different name (**Online > Direct connection > Your online name**). **Online > Direct connection > How it works** has the details.
 
+### Mods
+
+Mods that replace the game's files (textures, text, fonts, music) go in the `mods` folder, each in a folder of its own:
+
+```
+mods\My mod\USRDIR\data\menu\book00.dds
+```
+
+A mod made for the PS3 release works as it is: unzip it into a folder there and start the game. Nothing is copied over the game's own files: to take a mod out, delete its folder, or put `_` in front of its name to turn it off. If two mods have the same file, the one whose folder name comes last is used. `out\run.log` lists the mods found and the files used, in the lines with `[mods]`.
+
+Mods that change the game's code (`EBOOT.BIN`, `.sprx`) don't work, because the code is translated to a PC program during the install; those files are left out, as are licence files. Mods for the Xbox 360 version (`.hodmod`) don't work either. For online play, use the same mods on every PC.
+
 ### Importing a save
 
 **Game > Import a save** continues from a save made in RPCS3. Pick RPCS3's folder (the one with `rpcs3.exe`) or the save's own folder, whose name ends in `__CASTLEVANIA-HOD-SAVE`. The launcher finds it, copies your current save to `save-backups\<date>_before_import` first, and replaces it. A save from another release of the game gets this one's title id. A save copied straight from a PS3 is encrypted and is refused: decrypt it on the PS3 first (Apollo Save Tool can), then import that copy.
@@ -337,6 +349,7 @@ Keyboard: Enter = Start, Tab = Select, arrows = D-pad/left stick, Z = Cross (con
 - [src/port_settings.c](src/port_settings.c): applies `config.ini` to the game. It reads the resolution and VSync before the renderer starts, then watches the file. It subclasses the game window for the title, Esc, F11, Alt+Enter and F1. Borderless fullscreen keeps the picture's shape over a black backdrop window, and the volume goes through the process's Windows audio session.
 - `PAD_FOCUS_ONLY=1` (runtime patch): the controller only reaches the game while its window is in front, as the keyboard already did.
 - [src/port_debug.c](src/port_debug.c): `CHD_DEBUG=<file>` starts a debug console that reads commands from that file and writes the answers to `<file>.out`: `mem <ea> [len]`, `dump <ea> <len> <host path>`, `poke8 <ea> <val>` (addresses in hex) and `trophy <id>`.
+- [src/port_mods.c](src/port_mods.c): the `mods` folder. It lists the files once at start, and the runtime asks it for each path it opens (`ps3_vfs_override`, in the runtime patch).
 - [tools/capture_window.ps1](tools/capture_window.ps1), [tools/flicker_probe.ps1](tools/flicker_probe.ps1): screenshot the game window; sample frames to spot flicker.
 - `RSX_CAP=<frame>:1 RSX_CAP_DIR=out\rsxcap`: the backend's frame capture (every draw, texture format and render target of one frame).
 

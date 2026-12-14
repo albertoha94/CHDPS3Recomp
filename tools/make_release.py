@@ -29,6 +29,7 @@ PORT_FILES = [
     "install.bat", "version.txt", "README.md", "LICENSE",
     "app.rc", "assets/windows/recomp.ico",   # the game's icon, built in on the player's PC
     "recomplauncher.json", ".recomp.json",
+    "mods/README.txt",
     "tools/install.py", "tools/ps3crypt.py", "tools/build_prx.py",
 ]
 PORT_DIRS = ["src"]
