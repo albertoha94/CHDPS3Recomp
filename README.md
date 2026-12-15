@@ -312,7 +312,7 @@ The game loads its characters, enemies and shots as 118 PRX modules at run time.
 .venv\Scripts\python tools\build_prx.py --jobs 16   # -> game\prx\*.bin, recompiled_prx\*.cpp + prx_table.c
 ```
 
-At run time [src/port_prx.c](src/port_prx.c) answers `sys_prx_load_module` by copying the module image to its base and registering its functions, calls `module_start` for `sys_prx_start_module`, and implements the 12 `sys_libc` functions the modules import.
+At run time [src/port_prx.c](src/port_prx.c) answers `sys_prx_load_module` by copying the module image to its base and registering its functions, calls `module_start` for `sys_prx_start_module`, and implements the `sys_libc` functions the modules call.
 
 ## 5. Lift the audio SPU program
 
@@ -374,16 +374,30 @@ Keyboard: Enter = Start, Tab = Select, arrows = D-pad/left stick, Z = Cross (con
 
 ## Status
 
-- Boots, title screen renders correctly with text, no flicker, 60+ FPS, keyboard input works, save data loads.
-- Main menu, Local Play lobby and the PSN notice render fully.
-- **Chapter 1 loads and plays** with Soma: HUD, timer and enemies run, keyboard controls the character.
-- The full-version check (`sceNpDrmVerifyUpgradeLicense`) answers as the console does: the licence is there when `licenses/UP0101-NPUB30505_00-CVHDZDLCZUNLOCKZ.rap` is ([src/port_licence.c](src/port_licence.c)). Before, ps3recomp had no handler and an unresolved import answers OK, so every copy ran as the full game.
-- Audio works when the PS3 firmware is installed (see step 5): sound effects and voices (PS-ADPCM, decoded by Multistream itself) and the music (ATRAC3, decoded by the firmware). Without the firmware there is no sound.
-- ps3recomp's `lift_prx.py` gained the REL24/REL14/ADDR64/ADDR16_LO_DS relocations (and a corrected REL64) the game's modules use.
+Works, checked on Windows 11:
+- The game starts, shows its menus without flicker, runs at 60 FPS or more, and saves and loads progress.
+- **Chapters 1, 9 and 10 load and play**, including when one is started after another. Until 0.1.4 the game could freeze on a later start of chapter 9 or 10; 0.1.5 fixed the cause.
+- Sound effects, voices and music, once the PS3 firmware is installed (the installer does it). Without the firmware there is no sound.
+- The DLC, and mods that replace the game's files: the Brazilian Portuguese translation made for the PS3 version works as a mod.
+
+Reported by players, not yet tested by us:
+- Online play over RPCN between two PCs works, with occasional crashes after a mission.
+
+Not checked yet:
+- The other chapters, and every chapter played to its end.
+- Mods in online play, and how replaced music sounds.
+
+Open reports we can't reproduce:
+- The screen flashes green for one player.
+- The game stops when the grimoire is opened in chapter 1, for a player with an AMD Radeon.
+
+If something goes wrong, please [open an issue](https://github.com/mpolizel/CHDPS3Recomp/issues/new) with `out\run.log`, or `out\run-previous.log` if you already opened the game again.
 
 ## Notes
 
-- The game loads its characters, enemies and shots as PRX modules (`dynamic/`, `dlc/*/dll/`). They will need `lift_prx.py` besides the EBOOT.
+- The full-version check (`sceNpDrmVerifyUpgradeLicense`) answers as the console does: the licence is there when `licenses/UP0101-NPUB30505_00-CVHDZDLCZUNLOCKZ.rap` is ([src/port_licence.c](src/port_licence.c)). Before, ps3recomp had no handler and an unresolved import answers OK, so every copy ran as the full game.
+- The game loads its characters, enemies and shots as PRX modules (`dynamic/`, `dlc/*/dll/`), lifted besides the EBOOT (see step 4).
+- ps3recomp's `lift_prx.py` gained the REL24/REL14/ADDR64/ADDR16_LO_DS relocations (and a corrected REL64) the game's modules use.
 
 ## License
 
