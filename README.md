@@ -1,6 +1,29 @@
-# Castlevania: Harmony of Despair — PS3 Recomp
+# Castlevania: Harmony of Despair PS3 Recomp
 
-Static recompilation of *Castlevania: Harmony of Despair* (PSN, **NPUB30505**, USA) to native Windows, built with [ps3recomp](https://github.com/sp00nznet/ps3recomp) (submodule in `ext/ps3recomp`).
+A native Windows recompilation of **Castlevania: Harmony of Despair** (PSN, USA,
+**NPUB30505**), built on [ps3recomp](https://github.com/sp00nznet/ps3recomp).
+
+<a href="https://recomplauncher.com/game/chdps3recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+Castlevania: Harmony of Despair is a multiplayer-focused platform-adventure game in the Castlevania series, featuring an ensemble cast of characters from the 2-D Metroidvania era of games, developed and published by Konami for Xbox 360 in August 2010, and for PlayStation 3 in 2011.
+
+_Description from [Wikipedia](https://en.wikipedia.org/wiki/Castlevania:_Harmony_of_Despair), CC BY-SA 4.0._
+
+> **You must legally own a copy of the game.** No game files, licences or keys
+> are distributed with this project, in the repository or in any release. The
+> game is translated and built on your PC, from your own copy.
+
+## ☕ Keep the ports coming
+
+<p align="center">
+  <a href="https://buymeacoffee.com/mpolizel"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20more%20ports-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
+</p>
+
+**This project is free and always will be.** Every port in this series,
+Harmony of Despair included, is built with many hours of AI-assisted reverse engineering,
+and that AI time is paid. If you enjoy playing it, a coffee at
+**[buymeacoffee.com/mpolizel](https://buymeacoffee.com/mpolizel)** keeps the AI running so **more
+games can be ported to native Recomp**. Any amount helps, and thank you!
 
 > [!IMPORTANT]
 > **Windows only.** This version runs on Windows 10 and 11 (64-bit). There are no Linux or macOS builds.
@@ -25,13 +48,9 @@ Static recompilation of *Castlevania: Harmony of Despair* (PSN, **NPUB30505**, U
 
 Installation takes about 15 to 30 minutes, depending on the PC. It happens once.
 
-## Support
+## Download (Windows setup pack)
 
-If you enjoy this project, you can support it here: [Buy me a coffee](https://buymeacoffee.com/mpolizel) ☕
-
-## Install
-
-1. Download `CHDPS3Recomp-v<version>-windows-x64.zip` from the [Releases](https://github.com/mpolizel/CHDPS3Recomp/releases) page and unzip it to a folder of your choice.
+1. Download `CHDPS3Recomp-v<version>-windows-x64.zip` from the [Releases page](https://github.com/mpolizel/CHDPS3Recomp/releases/latest) and unzip it to a folder of your choice.
 2. Open **`CHDLauncher.exe`**.
 
 Nothing else needs to be installed: the package carries its own Python, and the installer downloads its build tools.
@@ -365,3 +384,19 @@ Keyboard: Enter = Start, Tab = Select, arrows = D-pad/left stick, Z = Cross (con
 ## Notes
 
 - The game loads its characters, enemies and shots as PRX modules (`dynamic/`, `dlc/*/dll/`). They will need `lift_prx.py` besides the EBOOT.
+
+## License
+
+This project's own source is under the MIT license in [LICENSE](LICENSE). The parts it builds on keep their own terms:
+- [ps3recomp](https://github.com/sp00nznet/ps3recomp) is MIT (`ext/ps3recomp/LICENSE`), and the changes in `patches/` apply to it. The libraries it carries keep theirs, such as the ATRAC3 decoder (LGPL-2.1);
+- the [Recomp Achievements](https://github.com/elripalda/RecompAchievements) SDK has its own licence (`ext/rl-achievements/LICENSE`);
+- `third_party/psnr` is MIT (`third_party/psnr/LICENSE`).
+
+None of these cover the game data, which is not distributed here.
+
+---
+
+<p align="center">
+  Enjoying Castlevania: Harmony of Despair PS3 Recomp? <a href="https://buymeacoffee.com/mpolizel"><b>☕ Buy me a coffee</b></a> to help
+  bring the next game to native Recomp.
+</p>
